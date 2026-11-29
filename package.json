@@ -72,7 +72,7 @@
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
-    "node-forge": "^1.4.3"
+    "node-forge": "^1.4.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
