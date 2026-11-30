@@ -50,6 +50,7 @@ Every example here is type-checked and was run against the library.
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [`dev-keys.sh`](dev-keys.sh)                                   | Create development keys and certificates                                                  |
 | [`simulate-esadad.ts`](simulate-esadad.ts)                     | Pretend to be E-SADAD against your running server (validation, payment, retry, tampering) |
+| [`../postman/`](../postman/README.md)                          | The same from Postman: a signed collection of every API, error code and security check    |
 | [`testing-your-adapter.test.ts`](testing-your-adapter.test.ts) | Automated vitest tests for your integration                                               |
 
 ## 🔧 Advanced

@@ -2,6 +2,12 @@
 
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Postman collection** (`postman/e-sadad-xml.postman_collection.json`): 24 requests covering every API (Authentication, Availability, PrepaidValidation, BillPull, ReceivePaymentNotification), every result code and the security checks. Requests are signed in Postman (node-forge from the package library), answers' signatures and codes are checked. `npm run postman:env` builds a local environment from the dev keys; `npm run postman` rebuilds the collection. `test/postman.test.ts` runs the whole collection against a real server.
+
 ## [0.4.0] - 2026-11-26
 
 ### Added

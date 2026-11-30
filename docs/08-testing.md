@@ -65,6 +65,12 @@ It checks:
 
 ---
 
+## 📮 Or: Postman
+
+[`postman/e-sadad-xml.postman_collection.json`](../postman/README.md) sends the same signed requests as the simulator, from Postman: 24 requests covering every API, error code and security check. `node scripts/postman-environment.mjs` builds its environment from your dev keys.
+
+---
+
 ## 2️⃣ Automated tests 🧪
 
 📄 [`examples/testing-your-adapter.test.ts`](../examples/testing-your-adapter.test.ts)

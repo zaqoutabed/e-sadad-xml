@@ -257,6 +257,7 @@ throw new EsadadError({ code: 410, desc: 'Account Suspended', severity: 'Error' 
 | الطريقة           | الملف                                                                         |
 | ----------------- | ----------------------------------------------------------------------------- |
 | 🎭 محاكي إي-سداد  | [`simulate-esadad.ts`](../../examples/simulate-esadad.ts)                     |
+| 📮 Postman        | [`postman/README.md`](../../postman/README.md) (طلبات موقّعة لكل الواجهات)     |
 | 🧪 اختبارات آلية  | [`testing-your-adapter.test.ts`](../../examples/testing-your-adapter.test.ts) |
 | 🔑 مفاتيح تجريبية | [`dev-keys.sh`](../../examples/dev-keys.sh)                                   |
 

@@ -17,6 +17,7 @@ Written in TypeScript and shipped as **CommonJS and ES modules with type definit
 > 📘 **New to the library? Start with the step-by-step guide: [`docs/README.md`](docs/README.md)** (quick start in 10 minutes, then one topic per page).
 > 🌍 **بالعربية:** [`docs/ar/README.md`](docs/ar/README.md)
 > 🧩 **Runnable examples** for every feature: [`examples/README.md`](examples/README.md)
+> 📮 **Postman collection** with signed requests for every API: [`postman/README.md`](postman/README.md)
 
 ---
 
