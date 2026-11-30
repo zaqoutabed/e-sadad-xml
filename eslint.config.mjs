@@ -24,6 +24,13 @@ export default tseslint.config(
     rules: { 'no-console': 'off', '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {
+    // Postman sandbox script: `pm` is a global, and `esadad` is used by the
+    // requests that eval this file (see scripts/build-postman-collection.mjs).
+    files: ['postman/src/**'],
+    languageOptions: { sourceType: 'script', globals: { pm: 'readonly' } },
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^esadad$' }] },
+  },
+  {
     // CommonJS files use require() by definition.
     files: ['**/*.cjs'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },

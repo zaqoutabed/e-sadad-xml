@@ -1,0 +1,1182 @@
+{
+  "info": {
+    "name": "E-SADAD biller APIs (e-sadad-xml)",
+    "description": "Every E-SADAD API of a biller built with **e-sadad-xml**, as E-SADAD calls them: signed requests, signed answers checked, result codes tested.\n\n**Start here**\n1. `bash examples/dev-keys.sh`, then start a server with those keys (see `postman/README.md`).\n2. `node scripts/postman-environment.mjs` → import `dev-keys/e-sadad-local.postman_environment.json` and select it.\n3. Run the collection (Runner) or any request.\n\n**Variables**: `baseUrl` and the values below must match the server's configuration. The keys come from the environment: `esadadPrivateKeyPem` (signs requests, as E-SADAD) and `billerCertificatePem` (checks answers). Use dev or UAT keys only.\n\n**Signing** happens in each request's pre-request script through the `esadadLib` helper (node-forge from the Postman package library). The sent body is the exact signed XML/JSON.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Authentication API",
+      "description": "E-SADAD exchanges the shared user and secret for a token (`POST /authentication`, JSON). The signed text is the `data` values joined with `|`, as UTF-8. Needs `authentication` configured on the server; otherwise it answers 404 (Express router) or 503.",
+      "item": [
+        {
+          "name": "Get a token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareAuth();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectAuth({ status: 200 });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"user\": \"{{authUser}}\",\n    \"secret\": \"{{authSecret}}\",\n    \"tranTimestamp\": \"{{tranTimestamp}}\"\n  },\n  \"signature\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/authentication",
+            "description": "Valid request: 200 with a signed token. The token is saved as `accessToken` for the \"Access token\" folder."
+          },
+          "response": []
+        },
+        {
+          "name": "Wrong secret → 401",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareAuth();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectAuth({ status: 401, message: 'Invalid user credentials' });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"user\": \"{{authUser}}\",\n    \"secret\": \"not-the-secret\",\n    \"tranTimestamp\": \"{{tranTimestamp}}\"\n  },\n  \"signature\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/authentication",
+            "description": "Correctly signed, but the secret is wrong."
+          },
+          "response": []
+        },
+        {
+          "name": "Tampered request → 401",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareAuth({ afterSign: function (b) { b.data.user = 'someone-else'; return b; } });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectAuth({ status: 401, message: 'Invalid signature' });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"user\": \"{{authUser}}\",\n    \"secret\": \"{{authSecret}}\",\n    \"tranTimestamp\": \"{{tranTimestamp}}\"\n  },\n  \"signature\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/authentication",
+            "description": "The user is changed after signing, so the signature no longer matches."
+          },
+          "response": []
+        },
+        {
+          "name": "Old timestamp → 401",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareAuth({ timestampOffsetMs: -3600000 });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectAuth({ status: 401, message: 'Request expired' });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"user\": \"{{authUser}}\",\n    \"secret\": \"{{authSecret}}\",\n    \"tranTimestamp\": \"{{tranTimestamp}}\"\n  },\n  \"signature\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/authentication",
+            "description": "tranTimestamp one hour old: refused as a possible replay (default limit: 10 minutes)."
+          },
+          "response": []
+        },
+        {
+          "name": "Not JSON → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectAuth({ status: 400, message: 'Invalid request' });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"data\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/authentication",
+            "description": "A malformed body still gets a signed JSON answer."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Availability",
+      "description": "Health check (`GET /availability?token=…`), JSON. Needs `availabilityToken` configured on the server.",
+      "item": [
+        {
+          "name": "Available",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200, status success', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.equal('success');",
+                  "  pm.expect(pm.response.json().availability.status_code).to.equal(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/availability?token={{availabilityToken}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Wrong token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401, Authentication failed', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json()).to.include({ status: 'error', error_code: 401 });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/availability?token=wrong-token"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. PrepaidValidation",
+      "description": "Before a prepaid payment E-SADAD asks: can this billing number pay this amount? Header ErrorCode 0 means the message was processed; the body ErrorCode is the answer (0 = yes).",
+      "item": [
+        {
+          "name": "Valid number and amount",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"resType\":\"BILRPREPADVALRS\",\"header\":0,\"body\":[0]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Invalid billing number → 408",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"resType\":\"BILRPREPADVALRS\",\"header\":0,\"body\":[408]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{invalidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "A billing number the biller does not know (or cannot be a mobile number)."
+          },
+          "response": []
+        },
+        {
+          "name": "Amount above the limit → 7",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":0,\"body\":[7]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{tooHighAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Wrong biller code → 4",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":0,\"body\":[4]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>WRONG-BILLER</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Unknown service type → 5",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":0,\"body\":[5]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>UNKNOWN_SERVICE</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Wrong currency → 6",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":0,\"body\":[6]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{wrongCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. BillPull (post-paid)",
+      "description": "E-SADAD asks for the open bills of a post-paid account. Needs a PostPaid service on the server (`postpaidServiceType`) and an adapter with `getBills`; a prepaid-only server answers 404 (no route) or body code 5.",
+      "item": [
+        {
+          "name": "Account with bills",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"resType\":\"BILPULRS\",\"header\":0});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILPULRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <AcctInfo>\n      <BillingNo>{{postpaidBillingNo}}</BillingNo>\n    </AcctInfo>\n    <ServiceType>{{postpaidServiceType}}</ServiceType>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/BillPull?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Unknown account → 408",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":0,\"body\":[408]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILPULRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <AcctInfo>\n      <BillingNo>NO-SUCH-ACCOUNT</BillingNo>\n    </AcctInfo>\n    <ServiceType>{{postpaidServiceType}}</ServiceType>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/BillPull?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. ReceivePaymentNotification",
+      "description": "The customer paid. The biller posts the payment once per JOEBPPSTrx: a retry of the same transaction answers Success again without posting twice.",
+      "item": [
+        {
+          "name": "New payment",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({ newTrx: true });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"resType\":\"BLRPMTNTFRS\",\"header\":0,\"body\":[0]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BLRPMTNTFRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <Transactions>\n      <TrxInf>\n        <AcctInfo>\n          <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        </AcctInfo>\n        <JOEBPPSTrx>{{trx}}</JOEBPPSTrx>\n        <BankTrxID>BANK-{{trx}}</BankTrxID>\n        <BankCode>{{bankCode}}</BankCode>\n        <PmtStatus>PmtNew</PmtStatus>\n        <DueAmt>{{paymentAmount}}</DueAmt>\n        <PaidAmt>{{paymentAmount}}</PaidAmt>\n        <FeesAmt>0</FeesAmt>\n        <FeesOnBiller>false</FeesOnBiller>\n        <ProcessDate>{{processDate}}</ProcessDate>\n        <STMTDate>{{stmtDate}}</STMTDate>\n        <AccessChannel>Internet</AccessChannel>\n        <PaymentMethod>ACTDEB</PaymentMethod>\n        <PaymentType>Prepaid</PaymentType>\n        <Currency>{{prepaidCurrency}}</Currency>\n        <ServiceTypeDetails>\n          <ServiceType>{{prepaidServiceType}}</ServiceType>\n        </ServiceTypeDetails>\n      </TrxInf>\n    </Transactions>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/Payment/ReceivePaymentNotification?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "A new JOEBPPSTrx is generated and saved as `trx`."
+          },
+          "response": []
+        },
+        {
+          "name": "Same payment again (retry) → Success, not posted twice",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"resType\":\"BLRPMTNTFRS\",\"header\":0,\"body\":[0]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BLRPMTNTFRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <Transactions>\n      <TrxInf>\n        <AcctInfo>\n          <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        </AcctInfo>\n        <JOEBPPSTrx>{{trx}}</JOEBPPSTrx>\n        <BankTrxID>BANK-{{trx}}</BankTrxID>\n        <BankCode>{{bankCode}}</BankCode>\n        <PmtStatus>PmtNew</PmtStatus>\n        <DueAmt>{{paymentAmount}}</DueAmt>\n        <PaidAmt>{{paymentAmount}}</PaidAmt>\n        <FeesAmt>0</FeesAmt>\n        <FeesOnBiller>false</FeesOnBiller>\n        <ProcessDate>{{processDate}}</ProcessDate>\n        <STMTDate>{{stmtDate}}</STMTDate>\n        <AccessChannel>Internet</AccessChannel>\n        <PaymentMethod>ACTDEB</PaymentMethod>\n        <PaymentType>Prepaid</PaymentType>\n        <Currency>{{prepaidCurrency}}</Currency>\n        <ServiceTypeDetails>\n          <ServiceType>{{prepaidServiceType}}</ServiceType>\n        </ServiceTypeDetails>\n      </TrxInf>\n    </Transactions>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/Payment/ReceivePaymentNotification?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "Same JOEBPPSTrx as \"New payment\", new GUID. Check the server: only ONE posting for this trx."
+          },
+          "response": []
+        },
+        {
+          "name": "Two transactions in one message",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({ newTrx: true });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"resType\":\"BLRPMTNTFRS\",\"header\":0,\"body\":[0,0]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BLRPMTNTFRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <Transactions>\n      <TrxInf>\n        <AcctInfo>\n          <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        </AcctInfo>\n        <JOEBPPSTrx>{{trx}}-A</JOEBPPSTrx>\n        <BankTrxID>BANK-{{trx}}-A</BankTrxID>\n        <BankCode>{{bankCode}}</BankCode>\n        <PmtStatus>PmtNew</PmtStatus>\n        <DueAmt>{{paymentAmount}}</DueAmt>\n        <PaidAmt>{{paymentAmount}}</PaidAmt>\n        <FeesAmt>0</FeesAmt>\n        <FeesOnBiller>false</FeesOnBiller>\n        <ProcessDate>{{processDate}}</ProcessDate>\n        <STMTDate>{{stmtDate}}</STMTDate>\n        <AccessChannel>Internet</AccessChannel>\n        <PaymentMethod>ACTDEB</PaymentMethod>\n        <PaymentType>Prepaid</PaymentType>\n        <Currency>{{prepaidCurrency}}</Currency>\n        <ServiceTypeDetails>\n          <ServiceType>{{prepaidServiceType}}</ServiceType>\n        </ServiceTypeDetails>\n      </TrxInf>\n      <TrxInf>\n        <AcctInfo>\n          <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        </AcctInfo>\n        <JOEBPPSTrx>{{trx}}-B</JOEBPPSTrx>\n        <BankTrxID>BANK-{{trx}}-B</BankTrxID>\n        <BankCode>{{bankCode}}</BankCode>\n        <PmtStatus>PmtNew</PmtStatus>\n        <DueAmt>{{paymentAmount}}</DueAmt>\n        <PaidAmt>{{paymentAmount}}</PaidAmt>\n        <FeesAmt>0</FeesAmt>\n        <FeesOnBiller>false</FeesOnBiller>\n        <ProcessDate>{{processDate}}</ProcessDate>\n        <STMTDate>{{stmtDate}}</STMTDate>\n        <AccessChannel>Internet</AccessChannel>\n        <PaymentMethod>ACTDEB</PaymentMethod>\n        <PaymentType>Prepaid</PaymentType>\n        <Currency>{{prepaidCurrency}}</Currency>\n        <ServiceTypeDetails>\n          <ServiceType>{{prepaidServiceType}}</ServiceType>\n        </ServiceTypeDetails>\n      </TrxInf>\n    </Transactions>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/Payment/ReceivePaymentNotification?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Security checks",
+      "description": "Requests the biller must refuse. None of them reaches the billing system.",
+      "item": [
+        {
+          "name": "Amount changed after signing → 2",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({ newTrx: true, afterSign: function (xml) { return xml.replace(/<PaidAmt>[^<]*<\\/PaidAmt>/, '<PaidAmt>99999</PaidAmt>'); } });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":2});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BLRPMTNTFRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <Transactions>\n      <TrxInf>\n        <AcctInfo>\n          <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        </AcctInfo>\n        <JOEBPPSTrx>{{trx}}</JOEBPPSTrx>\n        <BankTrxID>BANK-{{trx}}</BankTrxID>\n        <BankCode>{{bankCode}}</BankCode>\n        <PmtStatus>PmtNew</PmtStatus>\n        <DueAmt>{{paymentAmount}}</DueAmt>\n        <PaidAmt>{{paymentAmount}}</PaidAmt>\n        <FeesAmt>0</FeesAmt>\n        <FeesOnBiller>false</FeesOnBiller>\n        <ProcessDate>{{processDate}}</ProcessDate>\n        <STMTDate>{{stmtDate}}</STMTDate>\n        <AccessChannel>Internet</AccessChannel>\n        <PaymentMethod>ACTDEB</PaymentMethod>\n        <PaymentType>Prepaid</PaymentType>\n        <Currency>{{prepaidCurrency}}</Currency>\n        <ServiceTypeDetails>\n          <ServiceType>{{prepaidServiceType}}</ServiceType>\n        </ServiceTypeDetails>\n      </TrxInf>\n    </Transactions>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/Payment/ReceivePaymentNotification?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "Signed for one amount, sent with another: Invalid Signature."
+          },
+          "response": []
+        },
+        {
+          "name": "No signature → 2",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({ sign: false });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":2});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Amount changed after signing (validation) → 2",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({ afterSign: function (xml) { return xml.replace(/<DueAmt>[^<]*<\\/DueAmt>/, '<DueAmt>2</DueAmt>'); } });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":2});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "A validation request signed for one amount and sent with another."
+          },
+          "response": []
+        },
+        {
+          "name": "GUID in the query differs from MsgHeader → 1",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({ queryGuid: 'not-the-message-guid' });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":1});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Not XML → 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({ header: 1 });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP><MsgHeader>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{$guid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "A malformed body still gets a signed XML answer (Invalid Request)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Access token (optional)",
+      "description": "Only for servers that require the token from \"Get a token\" (`requireAccessToken`). Set `useAccessToken` to `true` and run \"1. Authentication API → Get a token\" first.",
+      "item": [
+        {
+          "name": "PrepaidValidation with the access token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.prepareXml({});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "eval(pm.collectionVariables.get('esadadLib'));",
+                  "esadad.expectXml({\"header\":0,\"body\":[0]});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<MFEP>\n  <MsgHeader>\n    <TmStp>{{tmStp}}</TmStp>\n    <GUID>{{guid}}</GUID>\n    <TrsInf>\n      <SdrCode>{{senderCode}}</SdrCode>\n      <RcvCode>{{billerCode}}</RcvCode>\n      <ReqTyp>BILRPREPADVALRQ</ReqTyp>\n    </TrsInf>\n  </MsgHeader>\n  <MsgBody>\n    <BillingInfo>\n      <AcctInfo>\n        <BillingNo>{{prepaidBillingNo}}</BillingNo>\n        <BillerCode>{{billerCode}}</BillerCode>\n      </AcctInfo>\n      <DueAmt>{{prepaidAmount}}</DueAmt>\n      <Currency>{{prepaidCurrency}}</Currency>\n      <ValidationCode>{{validationCode}}</ValidationCode>\n      <ServiceTypeDetails>\n        <ServiceType>{{prepaidServiceType}}</ServiceType>\n      </ServiceTypeDetails>\n    </BillingInfo>\n  </MsgBody>\n  <MsgFooter>\n    <Security>\n      <Signature></Signature>\n    </Security>\n  </MsgFooter>\n</MFEP>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prepaid/PrepaidValidation?guid={{queryGuid}}&username={{queryUsername}}&password={{queryPassword}}",
+            "description": "Sends `Authorization: Bearer {{accessToken}}` when `useAccessToken` is `true`."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1/esadad",
+      "type": "string"
+    },
+    {
+      "key": "billerCode",
+      "value": "999",
+      "type": "string"
+    },
+    {
+      "key": "senderCode",
+      "value": "EBPP",
+      "type": "string"
+    },
+    {
+      "key": "bankCode",
+      "value": "99",
+      "type": "string"
+    },
+    {
+      "key": "prepaidServiceType",
+      "value": "MOBILE_TOPUP",
+      "type": "string"
+    },
+    {
+      "key": "prepaidCurrency",
+      "value": "ILS",
+      "type": "string"
+    },
+    {
+      "key": "prepaidBillingNo",
+      "value": "0599123456",
+      "type": "string"
+    },
+    {
+      "key": "prepaidAmount",
+      "value": "20",
+      "type": "string"
+    },
+    {
+      "key": "invalidBillingNo",
+      "value": "12345",
+      "type": "string"
+    },
+    {
+      "key": "tooHighAmount",
+      "value": "1000000",
+      "type": "string"
+    },
+    {
+      "key": "wrongCurrency",
+      "value": "USD",
+      "type": "string"
+    },
+    {
+      "key": "paymentAmount",
+      "value": "20",
+      "type": "string"
+    },
+    {
+      "key": "postpaidServiceType",
+      "value": "Invoices",
+      "type": "string"
+    },
+    {
+      "key": "postpaidBillingNo",
+      "value": "CUST-1",
+      "type": "string"
+    },
+    {
+      "key": "queryUsername",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "queryPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "useAccessToken",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "trx",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "esadadLib",
+      "value": "/*\n * E-SADAD helper for the Postman collection. Stored in the collection variable\n * `esadadLib` (by scripts/build-postman-collection.mjs) and loaded by each\n * request with:   eval(pm.collectionVariables.get('esadadLib'));\n *\n * It plays E-SADAD's side: signs requests with E-SADAD's private key and checks\n * the biller's answers with the biller's certificate.\n *\n *   XML APIs        RSA PKCS#1 v1.5 + SHA-256 over the canonical <MsgBody>, as UTF-16LE\n *   Authentication  RSA PKCS#1 v1.5 + SHA-256 over the `data` values joined with \"|\", as UTF-8\n *\n * Variables (environment or collection):\n *   esadadPrivateKeyPem    signs requests (E-SADAD's key: a dev/UAT key, never a production one)\n *   billerCertificatePem   checks answers (optional: without it, signature checks are skipped)\n */\nvar esadad = (function () {\n  var forge = pm.require('npm:node-forge@1.4.3');\n\n  function pad(n) {\n    return (n < 10 ? '0' : '') + n;\n  }\n\n  /** Local time as YYYY-MM-DDTHH:mm:ss (the MsgHeader/TmStp format). */\n  function localTimestamp(date) {\n    var d = date || new Date();\n    return (\n      d.getFullYear() +\n      '-' +\n      pad(d.getMonth() + 1) +\n      '-' +\n      pad(d.getDate()) +\n      'T' +\n      pad(d.getHours()) +\n      ':' +\n      pad(d.getMinutes()) +\n      ':' +\n      pad(d.getSeconds())\n    );\n  }\n\n  /** UTC as YYYY-MM-DDTHH:mm:ssZ (the Authentication API tranTimestamp format). */\n  function utcTimestamp(offsetMs) {\n    return new Date(Date.now() + (offsetMs || 0)).toISOString().replace(/\\.\\d{3}Z$/, 'Z');\n  }\n\n  function uuid() {\n    var hex = forge.util.bytesToHex(forge.random.getBytesSync(16));\n    var variant = ((parseInt(hex.charAt(16), 16) & 0x3) | 0x8).toString(16);\n    return (\n      hex.substr(0, 8) +\n      '-' +\n      hex.substr(8, 4) +\n      '-4' +\n      hex.substr(13, 3) +\n      '-' +\n      variant +\n      hex.substr(17, 3) +\n      '-' +\n      hex.substr(20, 12)\n    );\n  }\n\n  function variable(name) {\n    var value = pm.variables.get(name);\n    return value === undefined || value === null ? '' : String(value);\n  }\n\n  function privateKey() {\n    var pem = variable('esadadPrivateKeyPem').trim();\n    if (!pem) throw new Error('Set esadadPrivateKeyPem (E-SADAD private key, PEM) in the environment.');\n    return forge.pki.privateKeyFromPem(pem);\n  }\n\n  /** Biller public key from a certificate or a public key PEM; null when not set. */\n  function billerPublicKey() {\n    var pem = variable('billerCertificatePem').trim();\n    if (!pem) return null;\n    return /BEGIN CERTIFICATE/.test(pem) ? forge.pki.certificateFromPem(pem).publicKey : forge.pki.publicKeyFromPem(pem);\n  }\n\n  /** Each UTF-16 code unit as two little-endian bytes (a forge binary string). */\n  function utf16le(text) {\n    var out = '';\n    for (var i = 0; i < text.length; i++) {\n      var c = text.charCodeAt(i);\n      out += String.fromCharCode(c & 0xff, c >>> 8);\n    }\n    return out;\n  }\n\n  function digest(text, encoding) {\n    var md = forge.md.sha256.create();\n    if (encoding === 'utf8') md.update(text, 'utf8');\n    else md.update(utf16le(text));\n    return md;\n  }\n\n  function sign(text, encoding) {\n    return forge.util.encode64(privateKey().sign(digest(text, encoding)));\n  }\n\n  function verify(text, signatureBase64, encoding) {\n    var key = billerPublicKey();\n    if (!key) return null;\n    try {\n      return key.verify(\n        digest(text, encoding).digest().bytes(),\n        forge.util.decode64(String(signatureBase64 || '').replace(/\\s+/g, '')),\n      );\n    } catch {\n      return false;\n    }\n  }\n\n  /**\n   * The exact text E-SADAD signs: the <MsgBody> element in canonical form. The\n   * collection's bodies have no attributes, comments or namespaces, so\n   * canonical form is the element with whitespace between tags removed and\n   * empty elements written as <A></A>.\n   */\n  function canonicalMsgBody(xml) {\n    var match = /<MsgBody>[\\s\\S]*<\\/MsgBody>/.exec(xml);\n    if (!match) throw new Error('No <MsgBody> in the XML.');\n    return match[0].replace(/>\\s+</g, '><').replace(/<([A-Za-z_][\\w.-]*)\\s*\\/>/g, '<$1></$1>');\n  }\n\n  function setBody(text) {\n    pm.request.body.update(text);\n  }\n\n  function resolvedBody() {\n    return pm.variables.replaceIn(pm.request.body.raw);\n  }\n\n  /**\n   * Prepares an XML request:\n   *  - new GUID (query and MsgHeader) and TmStp\n   *  - optional new JOEBPPSTrx (`newTrx`), kept for the retry request\n   *  - signs the MsgBody, unless `sign: false`\n   *  - `afterSign(xml)` can change the XML after signing (tampering tests)\n   *  - `queryGuid` sends a different GUID in the query string\n   *  - sends `Authorization: Bearer {{accessToken}}` when useAccessToken is \"true\"\n   */\n  function prepareXml(options) {\n    var o = options || {};\n    var guid = uuid();\n    var now = new Date();\n    pm.variables.set('guid', guid);\n    pm.variables.set('queryGuid', o.queryGuid || guid);\n    pm.variables.set('tmStp', localTimestamp(now));\n    pm.variables.set('processDate', localTimestamp(now));\n    pm.variables.set('stmtDate', localTimestamp(now).slice(0, 10));\n    pm.variables.set('validationCode', 'VC-' + now.getTime());\n    if (o.newTrx) pm.collectionVariables.set('trx', String(now.getTime()));\n\n    var xml = resolvedBody();\n    if (o.sign !== false) {\n      var signature = sign(canonicalMsgBody(xml), 'utf16le');\n      xml = xml.replace(/<Signature>[\\s\\S]*?<\\/Signature>/, '<Signature>' + signature + '</Signature>');\n    }\n    if (o.afterSign) xml = o.afterSign(xml);\n    setBody(xml);\n    pm.request.headers.upsert({ key: 'Content-Type', value: 'text/xml; charset=utf-8' });\n    if (variable('useAccessToken') === 'true' && variable('accessToken')) {\n      pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + variable('accessToken') });\n    }\n  }\n\n  /** The text signed for an Authentication API `data` object: its values in order, joined with \"|\". */\n  function pipeString(data) {\n    return Object.keys(data)\n      .map(function (k) {\n        return data[k] === null || data[k] === undefined ? '' : String(data[k]);\n      })\n      .join('|');\n  }\n\n  /**\n   * Prepares an Authentication API request: fresh tranTimestamp (shifted by\n   * `timestampOffsetMs`), signature over the data, then `afterSign(body)`.\n   */\n  function prepareAuth(options) {\n    var o = options || {};\n    pm.variables.set('tranTimestamp', utcTimestamp(o.timestampOffsetMs));\n    var body = JSON.parse(resolvedBody());\n    body.signature = sign(pipeString(body.data), 'utf8');\n    if (o.afterSign) body = o.afterSign(body) || body;\n    setBody(JSON.stringify(body, null, 2));\n    pm.request.headers.upsert({ key: 'Content-Type', value: 'application/json' });\n  }\n\n  /** ErrorCode values in document order: the header's first, then one per body record. */\n  function errorCodes(xml) {\n    var codes = [];\n    var re = /<ErrorCode>(-?\\d+)<\\/ErrorCode>/g;\n    var m;\n    while ((m = re.exec(xml))) codes.push(Number(m[1]));\n    return codes;\n  }\n\n  function checkXmlSignature(xml) {\n    var key = billerPublicKey();\n    if (!key) {\n      pm.test('Response signature (skipped: set billerCertificatePem to check it)', function () {});\n      return;\n    }\n    pm.test('Response is signed by the biller', function () {\n      var signature = (/<Signature>([\\s\\S]*?)<\\/Signature>/.exec(xml) || [])[1];\n      pm.expect(signature, 'signature').to.be.a('string').with.length.above(0);\n      pm.expect(verify(canonicalMsgBody(xml), signature, 'utf16le')).to.equal(true);\n    });\n  }\n\n  /**\n   * Checks an XML answer: HTTP 200, the response type, the signature, the\n   * header ErrorCode and, when given, the body ErrorCodes.\n   */\n  function expectXml(expected) {\n    var xml = pm.response.text();\n    pm.test('HTTP 200 with XML', function () {\n      pm.response.to.have.status(200);\n      pm.expect(xml).to.contain('<MFEP');\n    });\n    if (expected.resType) {\n      pm.test('Response type ' + expected.resType, function () {\n        pm.expect(xml).to.contain('<ResTyp>' + expected.resType + '</ResTyp>');\n      });\n    }\n    checkXmlSignature(xml);\n    var codes = errorCodes(xml);\n    pm.test('Header ErrorCode ' + expected.header, function () {\n      pm.expect(codes[0]).to.equal(expected.header);\n    });\n    if (expected.body) {\n      pm.test('Body ErrorCode(s) ' + expected.body.join(', '), function () {\n        pm.expect(codes.slice(1)).to.eql(expected.body);\n      });\n    }\n    return xml;\n  }\n\n  /** Checks an Authentication API answer: status, signed data, and the token or error message. */\n  function expectAuth(expected) {\n    var body = pm.response.json();\n    pm.test('HTTP ' + expected.status, function () {\n      pm.response.to.have.status(expected.status);\n    });\n    if (billerPublicKey()) {\n      pm.test('Response is signed by the biller', function () {\n        pm.expect(verify(pipeString(body.data), body.signature, 'utf8')).to.equal(true);\n      });\n    } else {\n      pm.test('Response signature (skipped: set billerCertificatePem to check it)', function () {});\n    }\n    if (expected.status === 200) {\n      pm.test('Token, expiryDate and tranTimestamp', function () {\n        pm.expect(body.data.token).to.match(/^[0-9a-f]{64}$/);\n        pm.expect(body.data.expiryDate).to.match(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/);\n        pm.expect(body.data.tranTimestamp).to.be.a('string');\n      });\n      pm.collectionVariables.set('accessToken', body.data.token);\n    } else {\n      pm.test('Error \"' + expected.message + '\"', function () {\n        pm.expect(body.data.status).to.equal('error');\n        pm.expect(body.data.error_code).to.equal(expected.status);\n        pm.expect(body.data.message).to.equal(expected.message);\n      });\n    }\n    return body;\n  }\n\n  return {\n    prepareXml: prepareXml,\n    prepareAuth: prepareAuth,\n    expectXml: expectXml,\n    expectAuth: expectAuth,\n    errorCodes: errorCodes,\n    canonicalMsgBody: canonicalMsgBody,\n  };\n})();\n",
+      "type": "string"
+    }
+  ]
+}

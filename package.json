@@ -52,6 +52,8 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "postman": "node scripts/build-postman-collection.mjs",
+    "postman:env": "node scripts/postman-environment.mjs",
     "test:watch": "vitest",
     "smoke": "node scripts/smoke.cjs && node scripts/smoke.mjs",
     "prepare": "npm run build",

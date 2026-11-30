@@ -22,6 +22,7 @@
 | Understand errors and codes         | [6. Errors and result codes](06-errors.md)                                             | ⏱ 5 min     |
 | Save logs in a database             | [7. Database store](07-database-store.md)                                              | ⏱ 5 min     |
 | Test before E-SADAD connects        | [8. Testing](08-testing.md)                                                            | ⏱ 6 min     |
+| Test with Postman                   | [Postman collection](../postman/README.md)                                             | ⏱ 5 min     |
 | Make sure it's safe                 | [9. Security](09-security.md)                                                          | ⏱ 4 min     |
 | Go to production                    | [10. Going live checklist](10-going-live.md)                                           | ⏱ 3 min     |
 | Fix a problem                       | [11. Troubleshooting](11-troubleshooting.md)                                           | ⏱ as needed |
